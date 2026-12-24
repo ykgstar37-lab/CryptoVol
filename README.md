@@ -66,7 +66,7 @@ P학기(통계 실무 프로젝트)에서 팀으로 비트코인 변동성을 GA
 | HAR-TGARCH | HAR + 비대칭 결합 |
 | HAR-TGARCH-X | + 외생변수 (Volume, FNG) |
 
-**기술적 결정**: Jupyter에서 수동 실행하던 모형을 API 요청마다 적합(fit)해야 했습니다. `arch` 라이브러리의 적합은 수십~수백ms가 걸리므로, 인메모리 캐싱으로 반복 호출을 방지하고 120일 윈도우로 입력을 제한했습니다. HAR-TGARCH-X는 Volume/FNG을 `arch_model(x=exog)`로 mean equation에 실제 전달하며, 개별 모형 실패 시 `status: "error"` 응답으로 실패 원인을 투명하게 노출합니다.
+**기술적 결정**: Jupyter에서 수동 실행하던 모형을 API 요청마다 적합(fit)해야 했습니다. `arch` 라이브러리의 적합은 수십~수백ms가 걸리므로, 인메모리 캐싱으로 반복 호출을 방지하고 120일 윈도우로 입력을 제한했습니다. GARCH+E.V와 HAR-TGARCH-X는 Volume/FNG를 논문 식대로 **분산식**에 넣습니다. `arch`는 분산식 외생변수를 지원하지 않아 (예전 구현은 평균식에 넣어 FNG가 σ 예측에 거의 영향을 주지 못했습니다) 최대우도 추정기를 직접 구현했습니다(`backend/app/services/garch_x.py`, 외생변수가 없을 때 `arch`와 로그우도 일치). ETH·SOL에도 FNG를 저장합니다. 개별 모형 실패 시 `status: "error"` 응답으로 실패 원인을 투명하게 노출합니다.
 
 ![FNG + 변동성 비교](image/cryptovol/cryptovol-fng.png)
 *Fear & Greed Index 게이지 및 추이 차트, 6개 GARCH 모형 변동성 비교*
@@ -570,6 +570,10 @@ lag 1에서만 유의**하며, 논문이 보고한 p=0.000317은 어떤 시차�
 4. 그럼에도 외생변수는 유지합니다. 최근 데이터(2025-09 ~ 2026-09)에서는
    **거래량 ↔ 절대수익률이 0.5198 (p=1.4e-26)로 가장 강했습니다.**
    `GET /api/volatility/factors`가 이 값을 요청마다 다시 계산합니다.
+5. **FNG는 변동성 예측을 개선하지 못합니다.** 분산식에 넣고 2018~2026 Binance 일봉으로 표본 외 검증한 결과,
+   표본 내에서는 12개 중 8개가 유의했지만 표본 외에서는 BTC·ETH·SOL 어디서도 나아지지 않았고 BTC는 오히려
+   유의하게 나빠졌습니다(QLIKE, DM p=0.042). FNG가 가격·변동성에서 파생된 지수라 GARCH가 이미 쓰는 정보와
+   겹치기 때문으로 보입니다. → [`docs/research/fng-variance-eval.md`](docs/research/fng-variance-eval.md)
 
 </details>
 
@@ -596,6 +600,8 @@ crypto-volatility-dashboard/
 │   ├── alembic/                 # 스키마 마이그레이션
 │   │   ├── env.py
 │   │   └── versions/
+│   ├── scripts/
+│   │   └── eval_fng.py          # FNG 표본 외 검증 (Binance 2018~, DM 검정)
 │   └── app/
 │       ├── main.py              # FastAPI 앱 + 비동기 백필 + WS 릴레이
 │       ├── config.py            # 환경설정 (pydantic-settings)
@@ -608,6 +614,7 @@ crypto-volatility-dashboard/
 │       ├── services/
 │       │   ├── coingecko.py     # CoinGecko API 클라이언트
 │       │   ├── garch.py         # 6개 GARCH 모형 (외생변수 포함)
+│       │   ├── garch_x.py       # 분산식 외생변수 GARCH-X 최대우도 추정기
 │       │   ├── risk_score.py    # 위험도 점수 산출
 │       │   └── rate_limit.py    # IP 기반 슬라이딩 윈도우 Rate Limiter
 │       └── routers/

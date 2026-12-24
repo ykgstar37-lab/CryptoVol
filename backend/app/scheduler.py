@@ -40,8 +40,9 @@ async def backfill_coin(symbol: str, days: int = 365) -> bool:
         logger.info(f"{symbol}: Backfilling {days} days of data...")
         chart = await coingecko.get_market_chart(days=days, symbol=symbol)
 
-        # FNG is crypto-wide (only relevant, shared across coins)
-        fng_map = await coingecko.get_fng_history(days=days) if symbol == "BTC" else {}
+        # FNG는 암호화폐 시장 전체 지수라 모든 코인에 같은 값을 저장한다.
+        # (예전에는 BTC에만 저장해 ETH · SOL의 외생변수 모형이 FNG 없이 돌았다.)
+        fng_map = await coingecko.get_fng_history(days=days)
 
         # Deduplicate by date
         seen = set()
@@ -104,15 +105,49 @@ async def warm_caches():
         logger.error(f"Precompute failed: {e}")
 
 
+async def fill_missing_fng() -> int:
+    """FNG가 빈 행을 채운다. 채운 행 수를 돌려준다.
+
+    예전 수집기는 BTC에만 FNG를 저장했고, 백필은 이미 있는 행을 건너뛰므로
+    ETH · SOL의 기존 행은 새 수집기로도 채워지지 않는다. 빈 행이 있을 때만
+    FNG 전체 이력을 한 번 받아 날짜로 맞춘다.
+    """
+    db = SessionLocal()
+    try:
+        missing = db.query(CoinDaily).filter(CoinDaily.fng.is_(None)).all()
+        if not missing:
+            return 0
+        oldest = min(r.date for r in missing)
+        days = (date.today() - oldest).days + 2
+        fng_map = await coingecko.get_fng_history(days=days)
+        filled = 0
+        for row in missing:
+            value = fng_map.get(row.date)
+            if value is not None:
+                row.fng = value
+                filled += 1
+        db.commit()
+        logger.info(f"FNG filled for {filled}/{len(missing)} rows")
+        return filled
+    except Exception as e:
+        logger.error(f"FNG fill error: {e}")
+        db.rollback()
+        return 0
+    finally:
+        db.close()
+
+
 async def startup_sync(days: int = 365):
     """기동 시 데이터 공백을 채운 뒤 무거운 결과를 미리 계산한다."""
     await backfill_data(days=days)
+    await fill_missing_fng()
     await warm_caches()
 
 
 async def daily_sync():
     """일일 수집 후 바뀐 데이터 버전으로 미리 계산을 갱신한다."""
     await daily_fetch()
+    await fill_missing_fng()
     await warm_caches()
 
 
@@ -151,14 +186,17 @@ async def backfill_data(days: int = 365):
 
 async def daily_fetch():
     """Fetch yesterday's data for all coins."""
+    # FNG는 시장 전체 지수라 한 번만 받아 모든 코인에 쓴다
+    try:
+        fng_map = {f["date"]: f["value"] for f in await coingecko.get_fng(limit=2)}
+    except Exception as e:
+        logger.warning(f"FNG fetch failed: {e}")
+        fng_map = {}
+
     for symbol in SUPPORTED_COINS:
         db = SessionLocal()
         try:
             chart = await coingecko.get_market_chart(days=2, symbol=symbol)
-            fng_map = {}
-            if symbol == "BTC":
-                fng_list = await coingecko.get_fng(limit=2)
-                fng_map = {f["date"]: f["value"] for f in fng_list}
 
             last_row = (
                 db.query(CoinDaily)

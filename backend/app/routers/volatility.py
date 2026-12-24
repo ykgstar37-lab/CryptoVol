@@ -40,10 +40,13 @@ def _load_series(db: Session, days: int = 400, symbol: str = "BTC"):
     dates = [r.date for r in rows]
     returns = pd.Series([r.log_return or 0 for r in rows], index=dates)
     volume = pd.Series([r.volume or 0 for r in rows], index=dates)
-    fng = pd.Series([r.fng or 50 for r in rows], index=dates)
+    # 빈 FNG를 50으로 채우면 "중립이 계속됐다"는 거짓 관측이 된다. 비워 두고
+    # 직전 값으로만 잇는다. 하나도 없으면 외생변수 모형은 no_data로 빠진다.
+    fng = pd.Series([r.fng for r in rows], index=dates, dtype=float).ffill()
+    if fng.isna().all():
+        fng = None
 
-    # 표준화하지 않고 원값으로 넘긴다. 스케일 조정은 garch._rescale이 담당하며,
-    # 여기서 미리 z-score를 씌우면 음수가 생겨 로그 변환이 막힌다.
+    # 표준화하지 않고 원값으로 넘긴다. 스케일 조정(0~1)은 garch_x.to_unit이 담당한다.
     return returns, volume, fng
 
 
