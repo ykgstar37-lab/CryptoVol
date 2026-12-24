@@ -39,16 +39,24 @@ def _cache_set(key: str, result):
     _result_cache[key] = (time.time(), result)
 
 
-def _compute_har_features(returns: pd.Series) -> pd.DataFrame:
-    """Compute HAR realized volatility features: daily, weekly, monthly."""
-    rv = returns ** 2
-    df = pd.DataFrame({"rv": rv})
-    df["rv_d"] = rv
-    df["rv_w"] = rv.rolling(7).mean()
-    df["rv_m"] = rv.rolling(30).mean()
-    df["neg"] = (returns < 0).astype(float) * rv
-    df["sigma_lag"] = rv.rolling(5).mean().shift(1)
-    return df.dropna()
+# HAR 구조의 주간 · 월간 실현변동성 창 (일 단위). 일간 성분은 GARCH의 eps^2 항이 맡는다.
+_HAR_WEEK = 7
+_HAR_MONTH = 30
+
+
+def _har_frame(returns: pd.Series) -> pd.DataFrame:
+    """수익률과 주간 · 월간 실현변동성(r^2의 이동평균)을 같은 행에 둔다.
+
+    행 t의 rv_w · rv_m은 t일까지의 정보라, garch_x가 sigma_{t+1}^2에만 쓴다.
+    월간 창이 차기 전 앞쪽 행은 버린다.
+    """
+    r = returns.dropna()
+    rv = r ** 2
+    return pd.DataFrame({
+        "r": r,
+        "rv_w": rv.rolling(_HAR_WEEK).mean(),
+        "rv_m": rv.rolling(_HAR_MONTH).mean(),
+    }).dropna()
 
 
 def fit_garch(returns: np.ndarray) -> float:
@@ -109,36 +117,35 @@ def fit_har_garch(returns: np.ndarray) -> float:
     return math.sqrt(sigma2) / 100
 
 
-# HAR 계열은 수익률이 아니라 실현변동성(rv_d, std~0.0016)에 적합한다.
-# 관례대로 ×100만 하면 std가 0.16이라 MLE 옵티마이저가 반복 한계에 걸려
-# 수렴하지 못한다(convergence_flag=9). ×1000이면 std~1.6으로 수렴한다.
-_HAR_SCALE = 1000
-
-
 def fit_har_tgarch(returns: pd.Series) -> float:
-    """HAR-TGARCH — HAR features + asymmetric GARCH."""
-    har = _compute_har_features(returns)
+    """HAR-TGARCH — 주간 · 월간 실현변동성을 GJR-GARCH 분산식에 넣는다.
+
+        sigma_t^2 = omega + (alpha + gamma*1[eps<0])*eps_{t-1}^2 + beta*sigma_{t-1}^2
+                    + c_w*RV_w,{t-1} + c_m*RV_m,{t-1}
+
+    일간 성분(RV_d = eps^2)은 alpha 항, 하락 비대칭은 gamma 항이 맡는다.
+    예전 구현은 RV_w · RV_m을 계산만 하고 쓰지 않은 채 r^2 시계열에 GARCH를
+    적합해, 결과가 "변동성"이 아니라 "r^2의 흔들림"(연 3% 안팎)이었다.
+    """
+    har = _har_frame(returns)
     if len(har) < 60:
         return 0.0
-
-    r = (har["rv_d"] * _HAR_SCALE).values
-    model = arch_model(r, vol="Garch", p=1, o=1, q=1, dist="t", rescale=False)
-    res = model.fit(disp="off", show_warning=False)
-    forecast = res.forecast(horizon=1)
-    sigma2 = forecast.variance.values[-1, 0]
-    return math.sqrt(sigma2) / _HAR_SCALE
+    exog = np.column_stack([to_unit(har["rv_w"].values), to_unit(har["rv_m"].values)])
+    fit = fit_garch_x_mle(har["r"].values * 100, exog, asym=True)
+    return fit.sigma_next / 100
 
 
 def fit_har_tgarch_x(returns: pd.Series, volume: pd.Series, fng: pd.Series) -> float:
-    """HAR-TGARCH-X — HAR-TGARCH의 분산식에 외생변수(거래량, FNG)를 넣는다."""
-    har = _compute_har_features(returns)
+    """HAR-TGARCH-X — HAR-TGARCH 분산식에 외생변수(거래량, FNG)를 더한다."""
+    har = _har_frame(returns)
     if len(har) < 60:
         return 0.0
-    exog = _exog_matrix(har.index, volume, fng)
-    if exog is None:
+    ext = _exog_matrix(har.index, volume, fng)
+    if ext is None:
         return 0.0
-    fit = fit_garch_x_mle(har["rv_d"].values * _HAR_SCALE, exog, asym=True)
-    return fit.sigma_next / _HAR_SCALE
+    exog = np.column_stack([to_unit(har["rv_w"].values), to_unit(har["rv_m"].values), ext])
+    fit = fit_garch_x_mle(har["r"].values * 100, exog, asym=True)
+    return fit.sigma_next / 100
 
 
 def predict_all(returns: pd.Series, volume: pd.Series | None = None, fng: pd.Series | None = None) -> list[dict]:

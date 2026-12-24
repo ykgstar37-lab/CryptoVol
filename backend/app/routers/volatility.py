@@ -109,7 +109,9 @@ def compute_compare(db: Session, coin: str, days: int):
 
     for i in range(WINDOW + 30, len(rows), step):
         window_returns = returns[i - WINDOW:i]
-        window_series = returns_series.iloc[i - WINDOW:i]
+        # HAR-TGARCH는 월간(30일) 실현변동성이 찰 때까지 앞 30일을 버리므로 30일 더 준다.
+        # 예전에는 60일만 넘겨 len(har) < 60에 걸려 차트에서 늘 0이었다.
+        window_series = returns_series.iloc[i - WINDOW - 30:i]
         realized = abs(returns[i]) * math.sqrt(365) * 100
 
         row_data = {

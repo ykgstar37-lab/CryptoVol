@@ -127,3 +127,30 @@ class TestFillMissingFng:
         db.expire_all()
         eth = db.query(CoinDaily).filter(CoinDaily.symbol == "ETH").order_by(CoinDaily.date).all()
         assert [r.fng for r in eth] == [40, 41, 42]
+
+
+class TestHarTgarchScale:
+    """회귀 방지: HAR-TGARCH가 r^2에 적합돼 연 3% 안팎(다른 모형의 1/20)이 나왔다."""
+
+    def test_same_order_as_garch(self):
+        from app.services.garch import fit_garch, fit_har_tgarch, fit_har_tgarch_x
+
+        eps, _ = _simulate_garch_x(400, c=0.0, seed=5)
+        idx = pd.date_range("2024-01-01", periods=400, freq="D")
+        returns = pd.Series(eps / 100, index=idx)          # 일 수익률 ~1~3%
+        rng = np.random.default_rng(5)
+        volume = pd.Series(rng.lognormal(23, 0.4, 400), index=idx)
+        fng = pd.Series(rng.integers(10, 90, 400).astype(float), index=idx)
+
+        g = fit_garch(returns.values)
+        for s in (fit_har_tgarch(returns), fit_har_tgarch_x(returns, volume, fng)):
+            assert 0.5 < s / g < 2.0, f"HAR {s} vs GARCH {g}"
+
+    def test_compare_window_is_enough(self):
+        """compare는 WINDOW+30일을 넘긴다. 그 길이에서 0이 아니어야 한다."""
+        from app.routers.volatility import WINDOW
+        from app.services.garch import fit_har_tgarch
+
+        rng = np.random.default_rng(0)
+        idx = pd.date_range("2024-01-01", periods=WINDOW + 30, freq="D")
+        assert fit_har_tgarch(pd.Series(rng.normal(0, 0.03, len(idx)), index=idx)) > 0

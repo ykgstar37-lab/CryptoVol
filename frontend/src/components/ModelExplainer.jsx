@@ -60,8 +60,8 @@ const MODELS = [
     {
         name: 'HAR-TGARCH',
         color: '#f59e0b',
-        formula: 'rₜ = c + β₁·RV_d + β₂·RV_w + β₃·RV_m + β₄·NEG + β₅·σ_lag + εₜ',
-        params: ['NEG: 음수 수익률 × 실현변동성', 'σ_lag: 이전 5일 평균 변동성'],
+        formula: 'σ²ₜ = ω + (α + γ·Iₜ₋₁)·ε²ₜ₋₁ + β·σ²ₜ₋₁ + c_w·RV_w + c_m·RV_m',
+        params: ['RV_w · RV_m: 주간(7일) · 월간(30일) 실현 변동성', 'γ·I: 하락일(ε<0)에만 더해지는 비대칭 항'],
         desc: {
             en: 'Combines HAR multi-scale structure with TGARCH asymmetry. Best of both worlds — captures time-horizon effects AND crash amplification simultaneously.',
             ko: 'HAR 다중 스케일 구조와 TGARCH 비대칭성 결합. 시간대 효과와 급락 증폭을 동시에 포착하는 두 모형의 장점 결합.',
@@ -74,15 +74,15 @@ const MODELS = [
     {
         name: 'HAR-TGARCH-X',
         color: '#1b3fab',
-        formula: '... + β₆·Volume_lag + β₇·FNG_lag',
-        params: ['Volume_lag: 전일 거래량 (정규화)', 'FNG_lag: 전일 공포탐욕지수'],
+        formula: '... + c_v·Volume₍ₜ₋₁₎ + c_f·FNG₍ₜ₋₁₎  (분산식)',
+        params: ['Volume: 전일 거래량 (로그, 0~1 정규화)', 'FNG: 전일 공포탐욕지수 (0~1 정규화)'],
         desc: {
             en: 'The most comprehensive model. Adds exogenous variables (trading volume + Fear & Greed Index) to HAR-TGARCH. Volume captures market activity intensity, FNG captures market psychology.',
             ko: '가장 포괄적인 모형. HAR-TGARCH에 외생변수(거래량 + 공포탐욕지수) 추가. 거래량은 시장 활동 강도, FNG는 시장 심리를 반영.',
         },
         insight: {
-            en: 'Use when: You want the most informed prediction. P-semester research confirmed FNG correlation with BTC at r=0.72 (p<0.001).',
-            ko: '활용: 가장 정보가 풍부한 예측을 원할 때. P학기 연구에서 FNG-BTC 상관계수 r=0.72 (p<0.001) 확인.',
+            en: 'Note: Out-of-sample tests (2018–2026) found FNG does not improve next-day volatility forecasts — it is built from price data GARCH already uses. Compare it with HAR-TGARCH to see the difference.',
+            ko: '참고: 2018~2026 표본 외 검증에서 FNG는 다음 날 변동성 예측을 개선하지 못했습니다. FNG가 GARCH가 이미 쓰는 가격 정보로 만든 지수이기 때문입니다. HAR-TGARCH와 비교해 차이를 보세요.',
         },
     },
 ];
