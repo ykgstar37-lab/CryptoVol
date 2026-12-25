@@ -37,7 +37,9 @@
 - [x] **멀티코인 전체 연동** — signal, leaderboard, accuracy, backtest에 coin 파라미터 추가 완료
 - [x] **HAR-TGARCH-X 외생변수** — `arch_model(x=exog)` + `forecast(x=last_exog)`로 Volume/FNG 실제 전달
 - [x] **외생변수를 분산식으로** — 평균식이 아니라 분산식에 Volume/FNG (자체 MLE `garch_x.py`), ETH·SOL FNG 저장, 표본 외 검증(`scripts/eval_fng.py`)
-- [ ] **뉴스·기사 감성 지수** — 가격과 독립적인 텍스트 신호를 같은 검증 틀로 시험
+- [x] **한국 시장 검증** — 미국 VIX·S&P500 충격 → 코스피(개선) · 삼성전자(거의 무효) (`scripts/eval_kr.py`)
+- [ ] **VKOSPI** — KRX 로그인이 있어야 받을 수 있음
+- [ ] **뉴스·기사 감성 지수** — 종목별(삼성전자 등) 기사·댓글 감성를 같은 검증 틀로 시험
 - [x] **AI 브리핑 일일 캐싱** — (date, lang) 키 기반, 하루 1회만 OpenAI 호출
 - [x] **서버 콜드스타트** — `asyncio.create_task()`로 백필 비동기화, 서버 즉시 응답 가능
 - [x] **Rate Limiting** — IP 기반 슬라이딩 윈도우 (브리핑 5/60s, 포트폴리오 10/60s)

@@ -574,6 +574,10 @@ lag 1에서만 유의**하며, 논문이 보고한 p=0.000317은 어떤 시차�
    표본 내에서는 12개 중 8개가 유의했지만 표본 외에서는 BTC·ETH·SOL 어디서도 나아지지 않았고 BTC는 오히려
    유의하게 나빠졌습니다(QLIKE, DM p=0.042). FNG가 가격·변동성에서 파생된 지수라 GARCH가 이미 쓰는 정보와
    겹치기 때문으로 보입니다. → [`docs/research/fng-variance-eval.md`](docs/research/fng-variance-eval.md)
+6. **반면 전날 밤 미국 VIX는 코스피 변동성 예측을 개선합니다.** 같은 방법으로 2009~2026 코스피를 검증하자
+   표본 외 4개 모형 모두 손실이 줄었고, 고저 범위 기준으로는 모두 유의했습니다(p ≤ 0.0023). 과거 가격에서
+   만든 FNG와 달리 VIX는 옵션 시장이 내다보는 기대 변동성이라 새 정보가 있습니다. 다만 삼성전자 개별 종목에는
+   VIX가 유의하지 않았습니다. → [`docs/research/kr-us-spillover-eval.md`](docs/research/kr-us-spillover-eval.md)
 
 </details>
 
@@ -601,7 +605,8 @@ crypto-volatility-dashboard/
 │   │   ├── env.py
 │   │   └── versions/
 │   ├── scripts/
-│   │   └── eval_fng.py          # FNG 표본 외 검증 (Binance 2018~, DM 검정)
+│   │   ├── eval_fng.py          # FNG 표본 외 검증 (Binance 2018~, DM 검정)
+│   │   └── eval_kr.py           # 미국 VIX → 코스피·삼성전자 변동성 검증 (Yahoo 2009~)
 │   └── app/
 │       ├── main.py              # FastAPI 앱 + 비동기 백필 + WS 릴레이
 │       ├── config.py            # 환경설정 (pydantic-settings)
